@@ -22,7 +22,7 @@ fn main() {
                 }
                 println!();
             },
-            _ => println!("\"{}\": command not found", cmd[0]),
+            _ => println!("{}: command not found", cmd[0]),
         };
     }
 }
