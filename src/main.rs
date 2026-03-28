@@ -1,5 +1,5 @@
 use is_executable::IsExecutable;
-use std::io::{self, Write};
+use std::{env::args, io::{self, Write}};
 
 fn parse_cmdline(str: &str) -> Vec<&str> {
     str.trim().split(' ').collect()
@@ -14,14 +14,14 @@ fn r#type(cmd: Vec<&str>) {
     for i in 1..cmd.len() {
         match cmd[i] {
             "exit" | "type" | "echo" => println!("{} is a shell builtin", cmd[i]),
-            _ => match is_executable(cmd[i]) {
+            _ => match executable_path(cmd[i]) {
                 Some(path) => println!("{} is {}", cmd[i], path),
                 None => println!("{}: not found", cmd[i]),
             },
         }
     }
 }
-fn is_executable(arg: &str) -> Option<String> {
+fn executable_path(arg: &str) -> Option<String> {
     let Some(paths) = std::env::var_os("PATH") else {
         println!("The environment variable `PATH` is not defined");
         return None;
@@ -40,6 +40,11 @@ fn is_executable(arg: &str) -> Option<String> {
     }
     return None;
 }
+fn exec(path: &str,argv: Vec<&str>) -> anyhow::Result<()> {
+    let mut child = std::process::Command::new(path).args(&argv[1..]).spawn()?;
+    child.wait()?;
+    Ok(())
+}
 fn main() {
     loop {
         let mut buf = String::new();
@@ -55,8 +60,11 @@ fn main() {
             "echo" => echo(cmd),
             "type" => r#type(cmd),
             _ => {
-                if let Some(path) = is_executable(cmd[0]) {
-                    println!("{} bleh", path);
+                if let Some(path) = executable_path(cmd[0]) {
+                    match exec(&path,cmd) {
+                        Ok(_) => {},
+                        Err(e) => eprintln!("{}",e)
+                    };
                 } else {
                     println!("{}: command not found", cmd[0]);
                 }
