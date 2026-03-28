@@ -15,14 +15,14 @@ pub fn r#type(cmd: Vec<&str>) {
             "cd" | "pwd" | "exit" | "type" | "echo" => println!("{} is a shell builtin", cmd[i]),
             _ => match executable_path(cmd[i]) {
                 Some(path) => println!("{} is {}", cmd[i], path),
-                None => println!("{}: not found", cmd[i]),
+                None => eprintln!("{}: not found", cmd[i]),
             },
         }
     }
 }
 pub fn executable_path(arg: &str) -> Option<String> {
     let Some(paths) = std::env::var_os("PATH") else {
-        println!("The environment variable `PATH` is not defined");
+        eprintln!("The environment variable `PATH` is not defined");
         return None;
     };
     for dir_path in std::env::split_paths(&paths) {
@@ -53,8 +53,11 @@ pub fn pwd(_cmd: Vec<&str>) {
 }
 pub fn cd(cmd: Vec<&str>) {
     if cmd.len()!=2 {
-        println!("cd: too many arguments");
+        eprintln!("cd: too many arguments");
         return;
     }
-    env::set_current_dir(cmd[1]).unwrap();
+    match env::set_current_dir(cmd[1]) {
+        Ok(_) => {},
+        Err(_) => eprintln!("cd: {}: No such file or directory",cmd[1])
+    };
 }
