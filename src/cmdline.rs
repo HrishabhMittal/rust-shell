@@ -3,20 +3,98 @@ use std::{
     env::{self, var},
     os::unix::process::CommandExt,
 };
-pub fn parse_cmdline(str: &str) -> Vec<&str> {
-    str.trim().split(' ').collect()
+#[derive(Debug, PartialEq)]
+enum CmdState {
+    OutsideStr,
+    InsideSingleQuotes,
+    InsideDoubleQuotes,
 }
-pub fn echo(cmd: Vec<&str>) {
+
+pub fn parse_cmdline(input: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current_arg = String::new();
+    let mut state = CmdState::OutsideStr;
+    let mut chars = input.trim().chars().peekable();
+    
+    let mut in_word = false;
+
+    while let Some(c) = chars.next() {
+        match state {
+            CmdState::OutsideStr => match c {
+                ' ' | '\t' => {
+                    if in_word {
+                        args.push(current_arg.clone());
+                        current_arg.clear();
+                        in_word = false;
+                    }
+                }
+                '\'' => {
+                    state = CmdState::InsideSingleQuotes;
+                    in_word = true;
+                }
+                '"' => {
+                    state = CmdState::InsideDoubleQuotes;
+                    in_word = true;
+                }
+                '\\' => {
+                    if let Some(next_c) = chars.next() {
+                        current_arg.push(next_c);
+                        in_word = true;
+                    }
+                }
+                _ => {
+                    current_arg.push(c);
+                    in_word = true;
+                }
+            },
+            
+            CmdState::InsideSingleQuotes => match c {
+                '\'' => {
+                    state = CmdState::OutsideStr;
+                }
+                _ => {
+                    current_arg.push(c);
+                }
+            },
+            
+            CmdState::InsideDoubleQuotes => match c {
+                '"' => {
+                    state = CmdState::OutsideStr;
+                }
+                '\\' => {
+                    if let Some(&next_c) = chars.peek() {
+                        if next_c == '"' || next_c == '\\' || next_c == '$' {
+                            current_arg.push(next_c);
+                            chars.next();
+                        } else {
+                            current_arg.push('\\');
+                        }
+                    } else {
+                        current_arg.push('\\');
+                    }
+                }
+                _ => {
+                    current_arg.push(c);
+                }
+            },
+        }
+    }
+    if in_word {
+        args.push(current_arg);
+    }
+    args
+}
+pub fn echo(cmd: Vec<String>) {
     for i in 1..cmd.len() {
         print!("{} ", cmd[i]);
     }
     println!();
 }
-pub fn r#type(cmd: Vec<&str>) {
+pub fn r#type(cmd: Vec<String>) {
     for i in 1..cmd.len() {
-        match cmd[i] {
+        match cmd[i].as_str() {
             "cd" | "pwd" | "exit" | "type" | "echo" => println!("{} is a shell builtin", cmd[i]),
-            _ => match executable_path(cmd[i]) {
+            _ => match executable_path(&cmd[i]) {
                 Some(path) => println!("{} is {}", cmd[i], path),
                 None => eprintln!("{}: not found", cmd[i]),
             },
@@ -42,7 +120,7 @@ pub fn executable_path(arg: &str) -> Option<String> {
     }
     return None;
 }
-pub fn exec(path: &str, argv: Vec<&str>) -> anyhow::Result<()> {
+pub fn exec(path: &str, argv: Vec<String>) -> anyhow::Result<()> {
     let mut child = std::process::Command::new(path)
         .arg0(&argv[0])
         .args(&argv[1..])
@@ -50,11 +128,11 @@ pub fn exec(path: &str, argv: Vec<&str>) -> anyhow::Result<()> {
     child.wait()?;
     Ok(())
 }
-pub fn pwd(_cmd: Vec<&str>) {
+pub fn pwd(_cmd: Vec<String>) {
     let path = env::current_dir().unwrap();
     println!("{}", path.display());
 }
-pub fn cd(cmd: Vec<&str>) {
+pub fn cd(cmd: Vec<String>) {
     if cmd.len() > 2 {
         eprintln!("cd: too many arguments");
         return;
