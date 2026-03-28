@@ -1,5 +1,5 @@
 use is_executable::IsExecutable;
-use std::{env::args, io::{self, Write}};
+use std::{env::args, io::{self, Write}, os::unix::process::CommandExt};
 
 fn parse_cmdline(str: &str) -> Vec<&str> {
     str.trim().split(' ').collect()
@@ -41,7 +41,7 @@ fn executable_path(arg: &str) -> Option<String> {
     return None;
 }
 fn exec(path: &str,argv: Vec<&str>) -> anyhow::Result<()> {
-    let mut child = std::process::Command::new(path).args(&argv[1..]).spawn()?;
+    let mut child = std::process::Command::new(path).arg0(&argv[0]).args(&argv[1..]).spawn()?;
     child.wait()?;
     Ok(())
 }
