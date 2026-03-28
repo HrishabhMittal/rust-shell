@@ -1,5 +1,8 @@
 use is_executable::IsExecutable;
-use std::{env, os::unix::process::CommandExt};
+use std::{
+    env::{self, var},
+    os::unix::process::CommandExt,
+};
 pub fn parse_cmdline(str: &str) -> Vec<&str> {
     str.trim().split(' ').collect()
 }
@@ -52,12 +55,20 @@ pub fn pwd(_cmd: Vec<&str>) {
     println!("{}", path.display());
 }
 pub fn cd(cmd: Vec<&str>) {
-    if cmd.len()!=2 {
+    if cmd.len() > 2 {
         eprintln!("cd: too many arguments");
         return;
     }
-    match env::set_current_dir(cmd[1]) {
-        Ok(_) => {},
-        Err(_) => eprintln!("cd: {}: No such file or directory",cmd[1])
+    let home = var("HOME").unwrap_or_else(|_| "/".to_string());
+    let path = if cmd.len() == 1 {
+        home
+    } else if cmd[1]=="~" || cmd[1].starts_with("~/") {
+        cmd[1].replacen("~", &home, 1)
+    } else {
+        cmd[1].to_string()
+    };
+    match env::set_current_dir(&path) {
+        Ok(_) => {}
+        Err(_) => eprintln!("cd: {}: No such file or directory", &path),
     };
 }
